@@ -26,6 +26,7 @@ class Explorer
 		private readonly IStructure $structure,
 		?Conventions $conventions = null,
 		private readonly ?Nette\Caching\Storage $cacheStorage = null,
+		private readonly ?EntityMapping $entityMapping = null,
 	) {
 		$this->conventions = $conventions ?: new StaticConventions;
 	}
@@ -118,6 +119,12 @@ class Explorer
 	}
 
 
+	public function getEntityMapping(): ?EntityMapping
+	{
+		return $this->entityMapping;
+	}
+
+
 	/**
 	 * Creates an ActiveRow instance, using the configured row mapping class if available.
 	 * @param  array<string, mixed>  $data
@@ -125,7 +132,9 @@ class Explorer
 	 */
 	public function createActiveRow(array $data, Table\Selection $selection): Table\ActiveRow
 	{
-		return new Table\ActiveRow($data, $selection);
+		$class = $this->entityMapping?->getClassName($selection->getName());
+		$class = $class && class_exists($class) ? $class : Table\ActiveRow::class;
+		return new $class($data, $selection);
 	}
 
 
