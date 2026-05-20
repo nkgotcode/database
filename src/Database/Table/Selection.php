@@ -835,6 +835,12 @@ class Selection implements \Iterator, IRowContainer, \ArrayAccess, \Countable
 
 		} else {
 			$data = iterator_to_array($data);
+			if ($mapping = $this->explorer->getEntityMapping()) {
+				$data = isset($data[0]) && is_array($data[0])
+					? array_map(fn(array $row) => Nette\Database\Helpers::translateColumns($row, $mapping), $data)
+					: Nette\Database\Helpers::translateColumns($data, $mapping);
+			}
+
 			$return = $this->explorer->query($this->sqlBuilder->buildInsertQuery() . ' ?values', $data);
 		}
 
@@ -912,6 +918,10 @@ class Selection implements \Iterator, IRowContainer, \ArrayAccess, \Countable
 		$data = iterator_to_array($data);
 		if (!$data) {
 			return 0;
+		}
+
+		if ($mapping = $this->explorer->getEntityMapping()) {
+			$data = Nette\Database\Helpers::translateColumns($data, $mapping);
 		}
 
 		return $this->explorer
