@@ -810,7 +810,8 @@ class Selection implements \Iterator, IRowContainer, \ArrayAccess, \Countable
 
 	/**
 	 * Inserts one or more rows into the table.
-	 * Returns the inserted ActiveRow for single-row inserts, or the number of affected rows otherwise.
+	 * A single associative array inserts one row and returns the inserted ActiveRow;
+	 * a list of rows or a Selection performs a bulk insert and returns the number of affected rows.
 	 * @param  iterable<string, mixed>|Selection<ActiveRow>  $data
 	 * @return ($data is array<string, mixed> ? T|array<string, mixed> : int)
 	 */
@@ -833,7 +834,7 @@ class Selection implements \Iterator, IRowContainer, \ArrayAccess, \Countable
 
 		$this->loadRefCache();
 
-		if ($data instanceof self || $this->primary === null) {
+		if ($data instanceof self || $this->primary === null || array_is_list($data)) {
 			unset($this->refCache['referencing'][$this->getGeneralCacheKey()][$this->getSpecificCacheKey()]);
 			return $return->getRowCount()
 				?? throw new Nette\InvalidStateException('Cannot determine the number of affected rows.');
