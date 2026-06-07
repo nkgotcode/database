@@ -258,20 +258,33 @@ class GroupedSelection extends Selection
 	 */
 	public function insert(iterable $data): ActiveRow|array|int
 	{
-		if ($data instanceof Selection) {
-			return parent::insert($data);
-		}
-
-		$data = $data instanceof \Traversable ? iterator_to_array($data) : $data;
-		if (array_is_list($data)) {
-			foreach (array_keys($data) as $key) {
-				$data[$key][$this->column] = $this->active;
+		if (!$data instanceof Selection) {
+			$data = iterator_to_array($data);
+			if (!array_is_list($data)) {
+				$data[$this->column] = $this->active; // single row: assign to the referencing group
 			}
-		} else {
-			$data[$this->column] = $this->active;
 		}
 
+		// bulk (list / Selection) is routed to insertMany() by parent, which assigns the group per row
 		return parent::insert($data);
+	}
+
+
+	/**
+	 * @param  iterable<array<string, mixed>>|Selection<ActiveRow>  $data
+	 */
+	public function insertMany(iterable $data): int
+	{
+		if (!$data instanceof Selection) {
+			$data = iterator_to_array($data);
+			if (array_is_list($data)) {
+				foreach (array_keys($data) as $key) {
+					$data[$key][$this->column] = $this->active;
+				}
+			}
+		}
+
+		return parent::insertMany($data);
 	}
 
 

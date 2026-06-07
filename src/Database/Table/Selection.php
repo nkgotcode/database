@@ -826,27 +826,29 @@ class Selection implements \Iterator, IRowContainer, \ArrayAccess, \Countable
 	 */
 	public function insert(iterable $data): ActiveRow|array|int
 	{
+		// a Selection or a list of rows is a bulk insert returning the number of affected rows
+		if ($data instanceof self) {
+			return $this->insertMany($data);
+		}
+
+		$data = iterator_to_array($data);
+		if (array_is_list($data)) {
+			return $this->insertMany($data);
+		}
+
 		//should be called before query for not to spoil PDO::lastInsertId
 		$primarySequenceName = $this->getPrimarySequence();
 		$primaryAutoincrementKey = $this->explorer->getStructure()->getPrimaryAutoincrementKey($this->name);
 
-		if ($data instanceof self) {
-			$return = $this->explorer->query($this->sqlBuilder->buildInsertQuery() . ' ' . $data->getSql(), ...$data->getSqlBuilder()->getParameters());
-
-		} else {
-			$data = iterator_to_array($data);
-			if ($mapping = $this->explorer->getEntityMapping()) {
-				$data = isset($data[0]) && is_array($data[0])
-					? array_map(fn(array $row) => Nette\Database\Helpers::translateColumns($row, $mapping), $data)
-					: Nette\Database\Helpers::translateColumns($data, $mapping);
-			}
-
-			$return = $this->explorer->query($this->sqlBuilder->buildInsertQuery() . ' ?values', $data);
+		if ($mapping = $this->explorer->getEntityMapping()) {
+			$data = Nette\Database\Helpers::translateColumns($data, $mapping);
 		}
+
+		$return = $this->explorer->query($this->sqlBuilder->buildInsertQuery() . ' ?values', $data);
 
 		$this->loadRefCache();
 
-		if ($data instanceof self || $this->primary === null || array_is_list($data)) {
+		if ($this->primary === null) {
 			$this->clearReferencingCache();
 			return $return->getRowCount()
 				?? throw new Nette\InvalidStateException('Cannot determine the number of affected rows.');
@@ -905,6 +907,37 @@ class Selection implements \Iterator, IRowContainer, \ArrayAccess, \Countable
 		}
 
 		return $row;
+	}
+
+
+	/**
+	 * Inserts multiple rows in a single query and returns the number of affected rows.
+	 * @param  iterable<array<string, mixed>>|Selection<ActiveRow>  $data
+	 */
+	public function insertMany(iterable $data): int
+	{
+		if ($data instanceof self) {
+			$return = $this->explorer->query($this->sqlBuilder->buildInsertQuery() . ' ' . $data->getSql(), ...$data->getSqlBuilder()->getParameters());
+
+		} else {
+			$data = iterator_to_array($data);
+			if (!$data) {
+				return 0;
+			} elseif (!array_is_list($data)) {
+				throw new Nette\InvalidArgumentException('insertMany() expects a list of rows or a Selection; use insert() for a single row.');
+			}
+
+			if ($mapping = $this->explorer->getEntityMapping()) {
+				$data = array_map(fn(array $row) => Nette\Database\Helpers::translateColumns($row, $mapping), $data);
+			}
+
+			$return = $this->explorer->query($this->sqlBuilder->buildInsertQuery() . ' ?values', $data);
+		}
+
+		$this->loadRefCache();
+		unset($this->refCache['referencing'][$this->getGeneralCacheKey()][$this->getSpecificCacheKey()]);
+		return $return->getRowCount()
+			?? throw new Nette\InvalidStateException('Cannot determine the number of affected rows.');
 	}
 
 
