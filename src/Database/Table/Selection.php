@@ -893,12 +893,25 @@ class Selection implements \Iterator, IRowContainer, \ArrayAccess, \Countable
 				?? throw new Nette\InvalidStateException('Cannot determine the number of affected rows.');
 		}
 
-		/** @phpstan-var T $row */
-		$row = $this->createSelectionInstance()
+		$selection = $this->createSelectionInstance($this->name)
 			->select('*')
-			->wherePrimary($primaryKey)
-			->fetch()
-			?? throw new Nette\ShouldNotHappenException;
+			->wherePrimary($primaryKey);
+
+		if (is_string($this->primary)) {
+			// single-column primary key: return a lazy row holding only the primary key and
+			// fetching the remaining columns on first access of any other column
+			$value = is_array($primaryKey) ? $primaryKey[$this->primary] : $primaryKey;
+			if ($primaryAutoincrementKey) { // normalize the string id returned by getInsertId()
+				$value = is_float($tmp = $value * 1) ? $value : $tmp;
+			}
+
+			/** @phpstan-var T $row */
+			$row = $this->explorer->createActiveRow([$this->primary => $value], $selection, deferredFetch: true);
+		} else {
+			/** @phpstan-var T $row */
+			$row = $selection->fetch()
+				?? throw new Nette\ShouldNotHappenException;
+		}
 
 		if ($this->rows !== null) {
 			if ($signature = $row->getSignature(false)) {
