@@ -820,19 +820,23 @@ class Selection implements \Iterator, IRowContainer, \ArrayAccess, \Countable
 	/**
 	 * Inserts one or more rows into the table.
 	 * A single associative array inserts one row and returns the inserted ActiveRow;
-	 * a list of rows or a Selection performs a bulk insert and returns the number of affected rows.
+	 * Passing a list of rows or a Selection is deprecated, use insertMany() instead.
 	 * @param  iterable<string, mixed>|list<array<string, mixed>>|Selection<ActiveRow>  $data
 	 * @return ($data is list<mixed>|Selection<ActiveRow> ? int : T|array<mixed>|int)
 	 */
 	public function insert(iterable $data): ActiveRow|array|int
 	{
-		// a Selection or a list of rows is a bulk insert returning the number of affected rows
 		if ($data instanceof self) {
+			trigger_error(__METHOD__ . '() with a Selection is deprecated, use insertMany() instead.', E_USER_DEPRECATED);
 			return $this->insertMany($data);
 		}
 
 		$data = iterator_to_array($data);
 		if (array_is_list($data)) {
+			if ($data !== []) {
+				trigger_error(__METHOD__ . '() with a list of rows is deprecated, use insertMany() instead.', E_USER_DEPRECATED);
+			}
+
 			return $this->insertMany($data);
 		}
 
@@ -935,7 +939,7 @@ class Selection implements \Iterator, IRowContainer, \ArrayAccess, \Countable
 		}
 
 		$this->loadRefCache();
-		unset($this->refCache['referencing'][$this->getGeneralCacheKey()][$this->getSpecificCacheKey()]);
+		$this->clearReferencingCache();
 		return $return->getRowCount()
 			?? throw new Nette\InvalidStateException('Cannot determine the number of affected rows.');
 	}
