@@ -818,8 +818,9 @@ class Selection implements \Iterator, IRowContainer, \ArrayAccess, \Countable
 
 
 	/**
-	 * Inserts a single row into the table and returns the inserted ActiveRow,
-	 * or null when the inserted row cannot be identified by its primary key.
+	 * Inserts a single row into the table and returns the inserted ActiveRow, or null when the
+	 * inserted row cannot be identified by its primary key. The returned row is loaded lazily:
+	 * it initially holds only the primary key and fetches the remaining columns on first access.
 	 * Passing a list of rows or a Selection is deprecated, use insertMany() instead.
 	 * @param  iterable<string, mixed>|list<array<string, mixed>>|Selection<ActiveRow>  $data
 	 * @return ($data is list<mixed>|Selection<ActiveRow> ? int : T|null)
@@ -857,10 +858,12 @@ class Selection implements \Iterator, IRowContainer, \ArrayAccess, \Countable
 			return null; // a table without a primary key has no identifiable row
 		}
 
+		// collect the primary key of the inserted row to load it back as an ActiveRow
+		$primaryColumns = (array) $this->primary;
 		$primaryKey = [];
-		foreach ((array) $this->primary as $key) {
-			if (isset($data[$key])) {
-				$primaryKey[$key] = $data[$key];
+		foreach ($primaryColumns as $column) {
+			if (isset($data[$column])) {
+				$primaryKey[$column] = $data[$column];
 			}
 		}
 
@@ -869,38 +872,19 @@ class Selection implements \Iterator, IRowContainer, \ArrayAccess, \Countable
 				? $this->explorer->getConnection()->getDriver()->delimite($primarySequenceName)
 				: $primarySequenceName);
 			$primaryKey[$primaryAutoincrementKey] = (string) (int) $id === $id ? (int) $id : $id; // normalize the numeric string returned by getInsertId()
+		}
 
-		// Multi column primary without autoincrement
-		} elseif (is_array($this->primary)) {
-			foreach ($this->primary as $key) {
-				if (!isset($data[$key])) {
-					$this->clearReferencingCache();
-					return null; // the inserted row cannot be identified by its primary key
-				}
-			}
-
-		// Single-column primary without autoincrement not present in the inserted data
-		} elseif (!isset($data[$this->primary])) {
+		if (count($primaryKey) !== count($primaryColumns)) {
 			$this->clearReferencingCache();
 			return null; // the inserted row cannot be identified by its primary key
 		}
-		// otherwise $primaryKey already holds the whole primary key as a column => value map
 
+		// return a lazy row holding only the primary key and fetching the remaining columns on first access
 		$selection = $this->createSelectionInstance($this->name)
 			->select('*')
 			->wherePrimary($primaryKey);
-
-		if (count($primaryKey) === count((array) $this->primary)) {
-			// the whole primary key is known: return a lazy row holding only the primary key and
-			// fetching the remaining columns on first access of any other column
-			/** @phpstan-var T $row */
-			$row = $this->explorer->createActiveRow($primaryKey, $selection, deferredFetch: true);
-		} else {
-			// incomplete primary key (e.g. composite key with a database-generated part missing): fetch eagerly
-			/** @phpstan-var T $row */
-			$row = $selection->fetch()
-				?? throw new Nette\ShouldNotHappenException;
-		}
+		/** @phpstan-var T $row */
+		$row = $this->explorer->createActiveRow($primaryKey, $selection, deferredFetch: true);
 
 		if ($this->rows !== null) {
 			if ($signature = $row->getSignature(false)) {
