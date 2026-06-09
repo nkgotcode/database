@@ -865,13 +865,11 @@ class Selection implements \Iterator, IRowContainer, \ArrayAccess, \Countable
 			}
 		}
 
-		// First check sequence
-		if (!empty($primarySequenceName) && $primaryAutoincrementKey) {
-			$primaryKey[$primaryAutoincrementKey] = $this->explorer->getInsertId($this->explorer->getConnection()->getDriver()->delimite($primarySequenceName));
-
-		// Autoincrement primary without sequence
-		} elseif ($primaryAutoincrementKey) {
-			$primaryKey[$primaryAutoincrementKey] = $this->explorer->getInsertId($primarySequenceName);
+		if ($primaryAutoincrementKey) {
+			$id = $this->explorer->getInsertId($primarySequenceName
+				? $this->explorer->getConnection()->getDriver()->delimite($primarySequenceName)
+				: $primarySequenceName);
+			$primaryKey[$primaryAutoincrementKey] = (string) (int) $id === $id ? (int) $id : $id; // normalize the numeric string returned by getInsertId()
 
 		// Multi column primary without autoincrement
 		} elseif (is_array($this->primary)) {
@@ -893,11 +891,6 @@ class Selection implements \Iterator, IRowContainer, \ArrayAccess, \Countable
 		$selection = $this->createSelectionInstance($this->name)
 			->select('*')
 			->wherePrimary($primaryKey);
-
-		if ($primaryAutoincrementKey) {
-			$id = $primaryKey[$primaryAutoincrementKey]; // normalize the numeric string returned by getInsertId()
-			$primaryKey[$primaryAutoincrementKey] = (string) (int) $id === $id ? (int) $id : $id;
-		}
 
 		if (count($primaryKey) === count((array) $this->primary)) {
 			// the whole primary key is known: return a lazy row holding only the primary key and
