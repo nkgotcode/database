@@ -882,32 +882,30 @@ class Selection implements \Iterator, IRowContainer, \ArrayAccess, \Countable
 				}
 			}
 
-		// Primary without autoincrement, try get primary from inserting data
-		} elseif ($this->primary && isset($data[$this->primary])) {
-			$primaryKey = $data[$this->primary];
-
-		// If primaryKey cannot be prepared, return inserted rows count
-		} else {
+		// Single-column primary without autoincrement not present in the inserted data
+		} elseif (!isset($data[$this->primary])) {
 			$this->clearReferencingCache();
 			return $return->getRowCount()
 				?? throw new Nette\InvalidStateException('Cannot determine the number of affected rows.');
 		}
+		// otherwise $primaryKey already holds the whole primary key as a column => value map
 
 		$selection = $this->createSelectionInstance($this->name)
 			->select('*')
 			->wherePrimary($primaryKey);
 
-		if (is_string($this->primary)) {
-			// single-column primary key: return a lazy row holding only the primary key and
-			// fetching the remaining columns on first access of any other column
-			$value = is_array($primaryKey) ? $primaryKey[$this->primary] : $primaryKey;
-			if ($primaryAutoincrementKey) { // normalize the string id returned by getInsertId()
-				$value = is_float($tmp = $value * 1) ? $value : $tmp;
-			}
+		if ($primaryAutoincrementKey) {
+			$id = $primaryKey[$primaryAutoincrementKey]; // normalize the numeric string returned by getInsertId()
+			$primaryKey[$primaryAutoincrementKey] = (string) (int) $id === $id ? (int) $id : $id;
+		}
 
+		if (count($primaryKey) === count((array) $this->primary)) {
+			// the whole primary key is known: return a lazy row holding only the primary key and
+			// fetching the remaining columns on first access of any other column
 			/** @phpstan-var T $row */
-			$row = $this->explorer->createActiveRow([$this->primary => $value], $selection, deferredFetch: true);
+			$row = $this->explorer->createActiveRow($primaryKey, $selection, deferredFetch: true);
 		} else {
+			// incomplete primary key (e.g. composite key with a database-generated part missing): fetch eagerly
 			/** @phpstan-var T $row */
 			$row = $selection->fetch()
 				?? throw new Nette\ShouldNotHappenException;

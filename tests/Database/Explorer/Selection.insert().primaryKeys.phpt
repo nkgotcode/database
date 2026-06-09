@@ -106,3 +106,21 @@ test('insert into table without primary key', function () use ($explorer) {
 	]);
 	Assert::same(1, $noPkResult1);
 });
+
+test('composite primary key insert returns a lazy row', function () use ($explorer, $connection) {
+	$row = $explorer->table('multi_pk_no_autoincrement')->insert([
+		'identifier1' => 7,
+		'identifier2' => 14,
+		'note' => 'lazy composite',
+	]);
+
+	$count = 0;
+	$connection->onQuery[] = function () use (&$count) { $count++; };
+
+	Assert::same(7, $row->identifier1);
+	Assert::same(14, $row->identifier2);
+	Assert::same(0, $count); // both primary key columns are available without a query
+
+	Assert::same('lazy composite', $row->note);
+	Assert::same(1, $count); // the first non-primary access fetches the rest
+});
